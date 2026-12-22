@@ -1,6 +1,4 @@
 import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
 import sharp from 'sharp';
 import { queryOne, withTransaction, lockRow } from '../config/db';
 import { audit, id } from './OperationalService';
@@ -14,7 +12,9 @@ export const materialPhotoCatalog = [
 ].map(item => ({ ...item, foto_url: '/images/equipamentos/' + item.arquivo }));
 
 export function availableMaterialPhotos() {
-  return materialPhotoCatalog.filter(item => ['public', 'dist'].some(folder => fs.existsSync(path.resolve(__dirname, '../../../frontend/' + folder + item.foto_url))));
+  // Only this asset is currently shipped in frontend/public/images/equipamentos.
+  // Static assets are hosted separately from the API function on Vercel.
+  return materialPhotoCatalog.filter(item => item.arquivo === 'medidor-gas.png');
 }
 
 export function defaultMaterialPhoto(code: string) {

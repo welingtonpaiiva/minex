@@ -2,25 +2,28 @@ import { query, queryOne } from '../config/db';
 import { CollaboratorMonitoringFields, monitoringFields } from './CollaboratorMonitoringFields';
 import { searchColumn, searchTerm } from '../utils/search';
 
+function listFilter(busca?: string, status?: string, collaboratorId?: number) {
+  let where = ' WHERE 1=1';
+  const params: any[] = [];
+  if (status) { where += ' AND status = ?'; params.push(status); }
+  if (collaboratorId) { where += ' AND id = ?'; params.push(collaboratorId); }
+  if (busca) {
+    where += ' AND (' + ['nome', 'matricula', 'nfc_id', 'setor'].map(column => `${searchColumn(column)} LIKE ?`).join(' OR ') + ')';
+    const term = searchTerm(busca); params.push(term, term, term, term);
+  }
+  return { where, params };
+}
+
 export class ColaboradorService {
-  static async listar(busca?: string, status?: string, limit = 100, offset = 0) {
-    let sql = 'SELECT * FROM colaboradores WHERE 1=1';
-    const params: any[] = [];
+  static async listar(busca?: string, status?: string, limit = 100, offset = 0, collaboratorId?: number) {
+    const { where, params } = listFilter(busca, status, collaboratorId);
+    return query('SELECT * FROM colaboradores' + where + ' ORDER BY nome ASC, id ASC LIMIT ? OFFSET ?',
+      [...params, Math.min(100, Math.max(1, limit || 100)), Math.max(0, offset || 0)]);
+  }
 
-    if (status) {
-      sql += ' AND status = ?';
-      params.push(status);
-    }
-
-    if (busca) {
-      sql += ' AND (' + ['nome', 'matricula', 'nfc_id', 'setor'].map(column => `${searchColumn(column)} LIKE ?`).join(' OR ') + ')';
-      const term = searchTerm(busca);
-      params.push(term, term, term, term);
-    }
-
-    sql += ' ORDER BY nome ASC LIMIT ? OFFSET ?';
-    params.push(Math.min(100, Math.max(1, limit || 100)), Math.max(0, offset || 0));
-    return await query(sql, params);
+  static async contar(busca?: string, status?: string, collaboratorId?: number) {
+    const { where, params } = listFilter(busca, status, collaboratorId);
+    return Number((await queryOne('SELECT COUNT(*) AS total FROM colaboradores' + where, params)).total);
   }
 
   static async buscarPorId(id: number) {

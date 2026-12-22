@@ -25,6 +25,20 @@ async function operation(data: any, type: string, work: (execute: typeof query) 
   });
 }
 
+async function materialSnapshot(execute: typeof query, codes: string[], collaboratorId?: number) {
+  const placeholders = codes.map(() => '?').join(',');
+  // Lock materials in a stable order before their loans, including multi-item requests.
+  const materials = await execute('SELECT * FROM materiais WHERE codigo_interno IN (' + placeholders + ') ORDER BY id' + lockRow, codes.map(code => code.trim()));
+  const byCode = new Map<string, any>(materials.map(material => [material.codigo_interno, material]));
+  const ids = materials.map(material => material.id);
+  const loans = ids.length ? await execute(`SELECT e.*, c.nome AS colaborador_nome
+    FROM emprestimos e JOIN colaboradores c ON c.id=e.colaborador_id
+    WHERE e.material_id IN (${ids.map(() => '?').join(',')})` +
+    (collaboratorId ? ' AND e.colaborador_id = ?' : '') + ' ORDER BY e.material_id' + lockRow,
+    collaboratorId ? [...ids, collaboratorId] : ids) : [];
+  return { materials: byCode, loans: new Map<number, any>(loans.map(loan => [loan.material_id, loan])) };
+}
+
 export class EmprestimoService {
   /**
    * Buscar todos os materiais atualmente em uso por um colaborador específico
@@ -101,15 +115,12 @@ export class EmprestimoService {
       const operador = opRows[0] || { nome: dados.operadorNome || 'OPERADOR' };
 
       const materiaisProcessados: any[] = [];
+      const snapshot = await materialSnapshot(execQuery, materiaisCodigos);
 
       // 3. Processar cada material
       for (const cod of materiaisCodigos) {
         const cleanCod = cod.trim();
-        const matRows = await execQuery(
-          'SELECT * FROM materiais WHERE codigo_interno = ?' + lockRow,
-          [cleanCod]
-        );
-        const mat = matRows[0];
+        const mat = snapshot.materials.get(cleanCod);
 
         if (!mat) {
           throw new Error(`MATERIAL NÃO CADASTRADO: ${cleanCod}`);
@@ -119,14 +130,7 @@ export class EmprestimoService {
         // Validação de Concorrência & Status
         if (mat.status === 'EM_USO') {
           // Buscar quem está com o material
-          const empRows = await execQuery(
-            `SELECT e.data_hora_saida, col.nome as colaborador_nome
-             FROM emprestimos e
-             JOIN colaboradores col ON e.colaborador_id = col.id
-             WHERE e.material_id = ?`,
-            [mat.id]
-          );
-          const emp = empRows[0];
+          const emp = snapshot.loans.get(mat.id);
           const resp = emp ? emp.colaborador_nome : 'Outro colaborador';
           throw new Error(`MATERIAL JÁ ESTÁ EM USO (${mat.codigo_interno} - ${mat.nome}) por ${resp}`);
         }
@@ -140,8 +144,7 @@ export class EmprestimoService {
         }
 
         // Trava adicional: Verificar se já existe registro em emprestimos
-        const activeLoanRows = await execQuery('SELECT id FROM emprestimos WHERE material_id = ?', [mat.id]);
-        if (activeLoanRows.length > 0) {
+        if (snapshot.loans.has(mat.id)) {
           throw new Error(`MATERIAL FOI UTILIZADO EM OUTRA OPERAÇÃO: ${mat.codigo_interno}`);
         }
 
@@ -229,26 +232,22 @@ export class EmprestimoService {
       const operador = opRows[0] || { nome: dados.operadorNome || 'OPERADOR' };
 
       const materiaisDevolvidos: any[] = [];
+      const snapshot = await materialSnapshot(execQuery, materiaisCodigos, colaboradorId);
+      const loanIds = [...snapshot.loans.values()].map(loan => loan.id);
+      const losses = loanIds.length ? await execQuery('SELECT id, emprestimo_origem_id FROM extravios WHERE emprestimo_origem_id IN (' + loanIds.map(() => '?').join(',') + ')', loanIds) : [];
+      const lossByLoan = new Map<number, any>(losses.map(loss => [loss.emprestimo_origem_id, loss]));
 
       // 3. Processar devoluções
       for (const cod of materiaisCodigos) {
         const cleanCod = cod.trim();
-        const matRows = await execQuery(
-          'SELECT * FROM materiais WHERE codigo_interno = ?' + lockRow,
-          [cleanCod]
-        );
-        const mat = matRows[0];
+        const mat = snapshot.materials.get(cleanCod);
 
         if (!mat) {
           throw new Error(`MATERIAL NÃO CADASTRADO: ${cleanCod}`);
         }
 
         // Verificar se existe empréstimo ativo deste material para este colaborador
-        const empRows = await execQuery(
-          'SELECT * FROM emprestimos WHERE material_id = ? AND colaborador_id = ?' + lockRow,
-          [mat.id, colaborador.id]
-        );
-        const emp = empRows[0];
+        const emp = snapshot.loans.get(mat.id);
 
         if (!emp) {
           throw new Error(
@@ -264,7 +263,7 @@ export class EmprestimoService {
 
         // Encerrar / remover empréstimo ativo
         await execQuery('DELETE FROM emprestimos WHERE id = ?', [emp.id]);
-        const loss = await queryOne('SELECT id FROM extravios WHERE emprestimo_origem_id = ?', [emp.id]);
+        const loss = lossByLoan.get(emp.id);
         if (loss) {
           await execQuery("UPDATE extravios SET situacao = 'DEVOLVIDO' WHERE id = ?", [loss.id]);
           await audit(operadorId, 'DEVOLVIDO', 'extravio', loss.id, { material_id: mat.id }, execQuery);
