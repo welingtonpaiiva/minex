@@ -41,10 +41,11 @@ router.get('/acessos', handle(async (_req, res) => { res.json(await mineOverview
 router.post('/acessos', requireRole(operationRoles), handle(async (req, res) => { res.json(await mineAccess(req.body, req.user!.id)); }));
 router.get('/acessos/historico', handle(async (req, res) => {
   const p = pagination(req.query), term = '%' + String(req.query.busca || '').slice(0, 255) + '%';
-  const where = '(c.nome LIKE ? OR c.matricula LIKE ?)';
+  const collaboratorId = req.query.colaborador_id ? id(req.query.colaborador_id) : null;
+  const where = '(c.nome LIKE ? OR c.matricula LIKE ?) AND (? IS NULL OR c.id = ?)';
   const items = await query(`SELECT a.*, c.nome, c.matricula, c.setor FROM acessos_mina a JOIN colaboradores c ON c.id=a.colaborador_id
-    WHERE ${where} ORDER BY a.id DESC LIMIT ? OFFSET ?`, [term, term, p.limit, p.offset]);
-  const count = await queryOne(`SELECT COUNT(*) AS total FROM acessos_mina a JOIN colaboradores c ON c.id=a.colaborador_id WHERE ${where}`, [term, term]);
+    WHERE ${where} ORDER BY a.id DESC LIMIT ? OFFSET ?`, [term, term, collaboratorId, collaboratorId, p.limit, p.offset]);
+  const count = await queryOne(`SELECT COUNT(*) AS total FROM acessos_mina a JOIN colaboradores c ON c.id=a.colaborador_id WHERE ${where}`, [term, term, collaboratorId, collaboratorId]);
   res.json({ items, total: count.total, ...p });
 }));
 router.get('/treinamentos', handle(async (_req, res) => { res.json(await query('SELECT * FROM treinamentos ORDER BY nome')); }));
@@ -66,9 +67,10 @@ router.put('/treinamentos/:id', requireRole(trainingRoles), handle(async (req, r
 router.get('/conformidade/:id', handle(async (req, res) => { res.json(await getCompliance(id(req.params.id))); }));
 router.get('/conformidade', handle(async (req, res) => {
   const p = pagination(req.query), term = searchTerm(req.query.busca);
+  const collaboratorId = req.query.colaborador_id ? id(req.query.colaborador_id) : null;
   const where = `WHERE (${searchColumn('c.nome')} LIKE ? OR ${searchColumn('c.matricula')} LIKE ?) AND (? = '' OR c.setor = ?)
-    AND (? = '' OR EXISTS (SELECT 1 FROM colaborador_treinamentos ct WHERE ct.colaborador_id=c.id AND ct.treinamento_id=? AND ct.status='ATIVO'))`;
-  const params = [term, term, req.query.setor || '', req.query.setor || '', req.query.treinamento || '', req.query.treinamento || ''];
+    AND (? = '' OR EXISTS (SELECT 1 FROM colaborador_treinamentos ct WHERE ct.colaborador_id=c.id AND ct.treinamento_id=? AND ct.status='ATIVO')) AND (? IS NULL OR c.id = ?)`;
+  const params = [term, term, req.query.setor || '', req.query.setor || '', req.query.treinamento || '', req.query.treinamento || '', collaboratorId, collaboratorId];
   const status = `CASE
     WHEN EXISTS (SELECT 1 FROM colaborador_treinamentos ct WHERE ct.colaborador_id=c.id AND ct.status='ATIVO' AND ct.obrigatorio=1 AND (ct.impeditivo=1 OR (ct.validade IS NOT NULL AND ct.validade < ?))) THEN 'NAO_CONFORME'
     WHEN EXISTS (SELECT 1 FROM colaborador_treinamentos ct WHERE ct.colaborador_id=c.id AND ct.status='ATIVO' AND ct.obrigatorio=1 AND ct.em_analise=1) THEN 'EM_ANALISE'
