@@ -24,15 +24,16 @@ import { MaterialHoldingAlert } from './components/MaterialHoldingAlert';
 import { canAccessMaterialOperations, canAccessRegistration, canAccessLegacy, canAccessReports } from './components/ui';
 import { Usuario } from './types';
 import { api } from './services/api';
+import { clearAuthenticatedPhotos } from './services/authenticatedPhotos';
 
 export default function App() {
   const [user, setUser] = useState<Usuario | null>(null), [loading, setLoading] = useState(true);
-  const logout = () => { setUser(null); localStorage.removeItem('casa_da_lanterna_user'); localStorage.removeItem('casa_da_lanterna_token'); };
+  const logout = () => { clearAuthenticatedPhotos(); setUser(null); localStorage.removeItem('casa_da_lanterna_user'); localStorage.removeItem('casa_da_lanterna_token'); };
   useEffect(() => {
     if (!localStorage.getItem('casa_da_lanterna_token')) { setLoading(false); return; }
     api.get('/auth/me').then(res => setUser(res.data.user)).catch(logout).finally(() => setLoading(false));
   }, []);
-  const login = (account: Usuario, token: string) => { localStorage.setItem('casa_da_lanterna_token', token); localStorage.setItem('casa_da_lanterna_user', JSON.stringify(account)); setUser(account); };
+  const login = (account: Usuario, token: string) => { clearAuthenticatedPhotos(); localStorage.setItem('casa_da_lanterna_token', token); localStorage.setItem('casa_da_lanterna_user', JSON.stringify(account)); setUser(account); };
   if (loading) return <div className="app-loading">Carregando Casa da Lanterna…</div>;
   const operator = user && canAccessMaterialOperations(user.nivel_acesso), manager = user && ['ADMINISTRADOR', 'SUPERVISOR'].includes(user.nivel_acesso);
   return <BrowserRouter><MotionConfig reducedMotion="user">{user ? <OperatorShell user={user} logout={logout}><Routes>
@@ -48,8 +49,6 @@ export default function App() {
       <Route path="/dashboard" element={<DashboardPage user={user} />} />
       <Route path="/operacoes" element={<Operacoes user={user} />} />
       <Route path="/extravios" element={<Navigate to="/operacoes" replace />} />
-      <Route path="/quantidades" element={<Navigate to="/operacoes" replace />} />
-      <Route path="/historico" element={<Navigate to="/operacoes" replace />} />
       <Route path="/conformidade" element={<Conformidade user={user} />} />
       <Route path="/administracao" element={manager ? <Administracao user={user} /> : <Navigate to="/" replace />} />
       <Route path="/legado" element={canAccessLegacy(user.nivel_acesso) ? <Legado /> : <Navigate to="/" replace />} />
