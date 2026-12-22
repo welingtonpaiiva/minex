@@ -15,3 +15,7 @@ frontend/dist
 backups
 test-results
 docs/restauracao-validada.json
+
+# Local regression suite and delivery artifacts
+tests
+*.patch

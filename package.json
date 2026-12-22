@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "concurrently -n \"backend,frontend\" -c \"blue.bold,green.bold\" \"npm run dev --prefix backend\" \"npm run dev --prefix frontend\"",
     "build": "npm run build --prefix frontend && npm run build --prefix backend",
-    "start": "npm run build && node backend/dist/server.js"
+    "start": "npm run build && node backend/dist/server.js",
+    "test:changes": "node --test tests/*.test.cjs backend/tests/vercel-entry.test.cjs frontend/tests/monitoring-model.cjs frontend/tests/material-holding-time.cjs"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"
