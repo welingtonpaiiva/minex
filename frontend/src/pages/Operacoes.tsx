@@ -1,3 +1,4 @@
+import { CollaboratorSearch } from '../components/CollaboratorSearch';
 import { useState } from 'react';
 import { SearchCheck, Package, History, ListFilter, BarChart2, Clock } from 'lucide-react';
 import { Usuario } from '../types';
@@ -82,13 +83,14 @@ function AbaQuantidades({ user }: { user: Usuario }) {
 
 // ---- Sub-componente: Histórico -----------------------------------------------
 function AbaHistorico() {
+  const [collaboratorId,setCollaboratorId]=useState<number|null>(null);
   const [search, setSearch] = useState(''), [type, setType] = useState(''), [from, setFrom] = useState(''), [until, setUntil] = useState(''), [page, setPage] = useState(1);
-  const list = useResource<any>('/historico', { paginado: 'true', busca: search, tipo: type, data_inicio: from, data_fim: until, page, limit: 30 }, { items: [], total: 0 });
+  const list = useResource<any>('/historico', { paginado: 'true', busca: collaboratorId?'':search, colaborador_id:collaboratorId||undefined, tipo: type, data_inicio: from, data_fim: until, page, limit: 30 }, { items: [], total: 0 });
   function detail(value: string) { try { const parsed = JSON.parse(value); return parsed.quantidade ? 'Quantidade: ' + parsed.quantidade + (parsed.condicao ? ' · ' + parsed.condicao : '') : value; } catch { return value; } }
   return (
     <>
       <div className="filters">
-        <label className="search">Pesquisar<input value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} placeholder="Material, colaborador, código ou operador" /></label>
+        <CollaboratorSearch label="Pesquisar histórico" placeholder="Material, colaborador, código ou operador" value={search} onChange={value=>{setCollaboratorId(null);setSearch(value);setPage(1);}} onIdentify={person=>{setCollaboratorId(person.id);setSearch(person.nome);setPage(1);}}/>
         <label>Tipo<select value={type} onChange={e => { setType(e.target.value); setPage(1); }}><option value="">Todos</option><option value="SAIDA">Retiradas</option><option value="ENTRADA">Devoluções</option><option value="MANUTENCAO">Manutenções</option></select></label>
         <label>De<input type="date" value={from} onChange={e => { setFrom(e.target.value); setPage(1); }} /></label>
         <label>Até<input type="date" value={until} onChange={e => { setUntil(e.target.value); setPage(1); }} /></label>
@@ -116,24 +118,14 @@ type TabId = typeof TABS[number]['id'];
 export function Operacoes({ user }: { user: Usuario }) {
   const [tab, setTab] = useState<TabId>('extravios');
 
-  // Reload control (one reload button no topo)
-  const listExtravios = useResource<any>('/operacao/extravios', {}, { items: [], total: 0 });
-  const listQuantidades = useResource<any>('/quantidades', {}, { items: [], total: 0 });
-  const listHistorico = useResource<any>('/historico', {}, { items: [], total: 0 });
-
-  function handleReload() {
-    if (tab === 'extravios') listExtravios.reload();
-    else if (tab === 'quantidades') listQuantidades.reload();
-    else listHistorico.reload();
-  }
-
-  const reloading = tab === 'extravios' ? listExtravios.loading : tab === 'quantidades' ? listQuantidades.loading : listHistorico.loading;
+  // Refresh only mounted resources; hidden tabs do not issue their own requests.
+  const handleReload = notifyChange;
 
   return (
     <Page
       title="Operações"
       description="Extravios e pendências, materiais por quantidade e histórico de movimentações."
-      action={<Reload onClick={handleReload} loading={reloading} />}
+      action={<Reload onClick={handleReload}  />}
     >
       {/* Tabs de navegação */}
       <div className="tabs" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
