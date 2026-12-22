@@ -15,9 +15,9 @@ export function QuantityOperation({type}:{type:'saida'|'entrada'}){
   const [search,setSearch]=useState(''),[person,setPerson]=useState<any>(null),[materialSearch,setMaterialSearch]=useState(''),[item,setItem]=useState<any>(null),[quantity,setQuantity]=useState(1),[condition,setCondition]=useState('APTO'),[destino,setDestino]=useState(''),[deadline,setDeadline]=useState(''),[message,setMessage]=useState(''),[success,setSuccess]=useState(false),[busy,setBusy]=useState(false);
   const [readings,setReadings]=useState(emptyReturnReadings);
   const key=useRef(crypto.randomUUID()),pending=useRef(false);
-  const people=useResource<any>('/operacao/conformidade',{busca:search,limit:5},{items:[],total:0},0);
-  const available=useResource<any>('/quantidades',{busca:materialSearch,limit:20},{items:[],total:0},0);
-  const loans=useResource<any>('/quantidades/emprestimos',{colaborador_id:person?.id||'',limit:100},{items:[],total:0});
+  const people=useResource<any>('/colaboradores',{paginado:'true',busca:search,limit:5},{items:[],total:0},0,{enabled:!person&&!nfc&&search.trim().length>=2});
+  const available=useResource<any>('/quantidades',{busca:materialSearch,limit:20},{items:[],total:0},0,{enabled:withdrawing&&!!person});
+  const loans=useResource<any>('/quantidades/emprestimos',{colaborador_id:person?.id||'',limit:100},{items:[],total:0},30000,{enabled:!withdrawing&&!!person});
   function change(){key.current=crypto.randomUUID();setMessage('');}
   function reset(){setNfc(true);setPerson(null);setItem(null);setQuantity(1);setCondition('APTO');setSuccess(false);setMessage('');setReadings(emptyReturnReadings());change();}
   async function identify(e:React.FormEvent){e.preventDefault();setMessage('');setBusy(true);try{const r=await api.get('/colaboradores/nfc/'+encodeURIComponent(search.trim()));setPerson(r.data);setItem(null);setReadings(emptyReturnReadings());change();}catch(e){setMessage(errorMessage(e));}finally{setBusy(false);}}

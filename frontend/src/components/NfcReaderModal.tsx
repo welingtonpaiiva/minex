@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Wifi, CreditCard, X, CheckCircle2, LoaderCircle } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useScanInputRecovery } from '../hooks/useScanInputRecovery';
+import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
 import { soundFX } from '../services/soundFX';
 import { api } from '../services/api';
 import { Colaborador } from '../types';
@@ -24,6 +25,7 @@ export function NfcReaderModal({isOpen, onClose, onNfcRead, title='APROXIME O CR
   const [person,setPerson] = useState<Colaborador|null>(null);
   const [manual,setManual] = useState(false), [code,setCode] = useState(''), [error,setError] = useState('');
   const dialog=useRef<HTMLElement>(null), pending=useRef(false), generation=useRef(0);
+  const requestController=useRef<AbortController>();
   const manualInput=useRef<HTMLInputElement>(null);
   const recoverCode=useScanInputRecovery(manualInput,()=>setCode(''),state!=='waiting');
   const callbacks=useRef({onClose,onNfcRead});
@@ -32,23 +34,24 @@ export function NfcReaderModal({isOpen, onClose, onNfcRead, title='APROXIME O CR
     const clean=value.trim();
     if(!clean || clean.length>255 || pending.current)return;
     pending.current=true;const request=generation.current;setState('reading');setError('');soundFX.playScan();
+    const controller=new AbortController();requestController.current=controller;
     try{
-      const found=captureOnly ? undefined : (await api.get<Colaborador>('/colaboradores/nfc/'+encodeURIComponent(clean))).data;
+      const found=captureOnly ? undefined : (await api.get<Colaborador>('/colaboradores/nfc/'+encodeURIComponent(clean),{signal:controller.signal})).data;
       if(request!==generation.current)return;
       if(nfcOnly && (!found?.nfc_id || (clean.replace(/^0+/, '') || '0') !== (found.nfc_id.replace(/^0+/, '') || '0'))) {
         throw new Error('Leia o crachá NFC vinculado ao colaborador. Matrícula não substitui a leitura do crachá.');
       }
       if(requireActive && found?.status!=='ATIVO')throw new Error('Colaborador inativo. Retirada bloqueada.');
-      setPerson(found||null);setState('success');soundFX.playSuccess();
-      await new Promise(resolve=>setTimeout(resolve,850));
-      if(request!==generation.current)return;
+      setPerson(found||null);
       await callbacks.current.onNfcRead(clean,found);
+      if(request===generation.current){setState('success');soundFX.playSuccess();}
     }catch(e:any){
       if(request!==generation.current)return;
       setError(e.response ? errorMessage(e) : e.message || 'Não foi possível ler o crachá. Tente novamente.');
       setState('waiting');setPerson(null);recoverCode();soundFX.playError();
     }finally{if(request===generation.current)pending.current=false;}
   },[captureOnly,requireActive,nfcOnly]);
+  useBarcodeScanner({inputRef:manualInput,scopeRef:dialog,enabled:isOpen&&state==='waiting',onRead:value=>{void read(value);}});
 
   useLayoutEffect(()=>{
     if(!isOpen)return;
@@ -57,8 +60,8 @@ export function NfcReaderModal({isOpen, onClose, onNfcRead, title='APROXIME O CR
     dialog.current?.focus();
     const currentGeneration=generation.current;
     queueMicrotask(()=>{if(currentGeneration===generation.current)dialog.current?.focus();});
-    let buffer='',last=0;
     const keys=(event:KeyboardEvent)=>{
+      if(event.defaultPrevented)return;
       if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();callbacks.current.onClose();return;}
       if(event.key==='Tab'){
         const controls=Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled)')||[]);
@@ -68,12 +71,9 @@ export function NfcReaderModal({isOpen, onClose, onNfcRead, title='APROXIME O CR
         else if(!event.shiftKey && (document.activeElement===lastControl || document.activeElement===dialog.current)){event.preventDefault();first.focus();}
         return;
       }
-      if(((event.target as HTMLElement).matches('input,textarea') && dialog.current?.contains(event.target as Node)) || event.ctrlKey || event.metaKey || event.altKey)return;
-      if(event.key==='Enter' && buffer){event.preventDefault();event.stopImmediatePropagation();void read(buffer);buffer='';return;}
-      if(event.key.length===1){event.preventDefault();const now=Date.now();if(now-last>400)buffer='';last=now;buffer=(buffer+event.key).slice(-255);}
     };
     window.addEventListener('keydown',keys,true);
-    return ()=>{generation.current++;pending.current=false;window.removeEventListener('keydown',keys,true);previous?.focus();};
+    return ()=>{generation.current++;pending.current=false;requestController.current?.abort();window.removeEventListener('keydown',keys,true);previous?.focus();};
   },[isOpen,read]);
 
   if(!isOpen)return null;

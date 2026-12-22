@@ -1,3 +1,4 @@
+import { CollaboratorSearch } from './CollaboratorSearch';
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDownLeft, ArrowRight, Check, CheckCheck, CheckCircle2, Clock3, Layers, Package, Search, UsersRound } from 'lucide-react';
 import { api } from '../services/api';
@@ -29,11 +30,12 @@ function MaterialLine({ item, now }: { item: PendingReturnItem; now: number }) {
 
 export function QuickReturn() {
   const [search, setSearch] = useState(''), [page, setPage] = useState(1);
+  const [collaboratorId, setCollaboratorId] = useState<number|null>(null);
   const [draft, setDraft] = useState<Draft | null>(null), [busy, setBusy] = useState(false), [success, setSuccess] = useState('');
   const pending = useRef(false);
   const [trackingNfc, setTrackingNfc] = useState(true), [confirmingNfc, setConfirmingNfc] = useState(false);
   const [returnAllPerson, setReturnAllPerson] = useState<PendingReturnPerson | null>(null);
-  const resource = useResource<PendingReturns>('/emprestimos/pendencias', { busca: search, page, limit: 12 },
+  const resource = useResource<PendingReturns>('/emprestimos/pendencias', { busca: collaboratorId?'':search, colaboradorId: collaboratorId||undefined, page, limit: 12 },
     { items: [], total: 0, resumo: { pessoas: 0, itens: 0, unidades: 0 } }, 10000);
   const { data, loading, error, updated, reload } = resource;
   const now = useElapsedClock(data.horario_servidor);
@@ -114,8 +116,7 @@ export function QuickReturn() {
       </section>
       <Notice message={success} type="success" />
       <Notice message={error} />
-      <div className="return-toolbar"><label className="return-search"><Search size={19} /><input aria-label="Buscar pessoas ou materiais pendentes"
-        placeholder="Buscar pessoa, matrícula, material ou código…" value={search} maxLength={255} onChange={e => { setSearch(e.target.value); setPage(1); }} /></label>
+      <div className="return-toolbar"><label className="return-search"><Search size={19} /><CollaboratorSearch label="Buscar pessoas ou materiais pendentes" placeholder="Nome, matrícula ou material" value={search} onChange={value=>{setCollaboratorId(null);setSearch(value);setPage(1);}} onIdentify={person=>{setCollaboratorId(person.id);setSearch(person.nome);setPage(1);}}/></label>
         <span className="return-updated" role="status"><i />{loading ? 'Atualizando lista…' : updated ? `Atualizado às ${updated}` : 'Consultando pendências…'}</span>
       </div>
       <div className="return-section-heading"><div><h2>Com materiais em mãos</h2><p>As pessoas permanecem aqui até a devolução do último item.</p></div><span>{count(data.total, 'pessoa', 'pessoas')}</span></div>

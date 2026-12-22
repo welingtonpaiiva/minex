@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Circle, RefreshCw, UserRound, X } from 'lucide-react';
 import { api } from '../services/api';
 import { MaterialPhoto } from './MaterialPhoto';
+import { usePhoto } from '../hooks/usePhoto';
 
 export const labels: Record<string, string> = {
   CONFORME: 'Conforme', PENDENTE: 'Pendente', NAO_CONFORME: 'Não conforme', EM_ANALISE: 'Em análise',
@@ -18,17 +19,8 @@ export function Badge({ value }: { value: string }) {
   return <span className={`badge ${tone}`}><Icon size={14} aria-hidden="true" />{labels[value] || value.replaceAll('_', ' ')}</span>;
 }
 export function Avatar({ src, name, large = false }: { src?: string; name: string; large?: boolean }) {
-  const [url, setUrl] = useState('');
-  useEffect(() => {
-    let active = true, object = '';
-    setUrl('');
-    if (src?.startsWith('data:image/')) { setUrl(src); return; }
-    if (src?.startsWith('/api/fotos/')) api.get(src.replace('/api', ''), { responseType: 'blob' }).then(res => {
-      object = URL.createObjectURL(res.data); if (active) setUrl(object); else URL.revokeObjectURL(object);
-    }).catch(() => {});
-    return () => { active = false; if (object) URL.revokeObjectURL(object); };
-  }, [src]);
-  return <span className={`avatar ${large ? 'large' : ''}`}>{url ? <img src={url} alt={`Foto de ${name}`} onError={() => setUrl('')} /> : <UserRound aria-hidden="true" />}</span>;
+  const url = usePhoto(src), [failedUrl, setFailedUrl] = useState('');
+  return <span className={`avatar ${large ? 'large' : ''}`}>{url && url !== failedUrl ? <img src={url} alt={`Foto de ${name}`} onError={() => setFailedUrl(url)} /> : <UserRound aria-hidden="true" />}</span>;
 }
 export function Person({ person }: { person: any }) {
   return <div className="person"><Avatar name={person.nome} src={person.foto_url} /><div><strong>{person.nome}</strong><span className="person-meta"><b>{person.matricula}</b><span aria-hidden="true">·</span><span>{person.setor || 'Setor não informado'}</span></span>{person.conformidade && <Badge value={person.conformidade} />}</div></div>;
@@ -75,7 +67,7 @@ export function dateTime(value?: string) {
 }
 export const canOperate = (role: string) => ['ADMINISTRADOR', 'SUPERVISOR', 'OPERADOR', 'OPERADOR_ESTOQUE'].includes(role);
 export const canRegister = (role: string) => ['ADMINISTRADOR', 'SUPERVISOR', 'CADASTRO'].includes(role);
-export const canAccessMaterialOperations = (role: string) => role !== 'ADMINISTRADOR' && canOperate(role);
+export const canAccessMaterialOperations = canOperate;
 export const canAccessRegistration = (role: string) => !['OPERADOR', 'OPERADOR_ESTOQUE'].includes(role);
 export const canAccessLegacy = (role: string) => role === 'SUPERVISOR';
 export const canAccessReports = (role: string) => ['ADMINISTRADOR', 'SUPERVISOR', 'CADASTRO', 'CONSULTA'].includes(role);
