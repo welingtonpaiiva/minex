@@ -74,7 +74,8 @@ async function startServer() {
   try {
     if (process.env.RUN_MIGRATIONS === '0') {
       const migration = await queryOne('SELECT MAX(version) AS version FROM schema_migrations');
-      if (Number(migration?.version) < 7) throw new Error('Execute as migrations antes de iniciar a aplicação');
+      if (Number(migration?.version || 0) < 8) throw new Error('Execute as migrations antes de iniciar a aplicação');
+      await queryOne('SELECT empresa, turma, brigadista, brigada_especialidade, brigada_validade FROM colaboradores LIMIT 1');
     } else await runMigrations();
     if (databaseClient === 'mysql' && Number(process.env.BACKUP_INTERVAL_HOURS) > 0) {
       let running = false;
