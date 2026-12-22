@@ -1,7 +1,8 @@
 import { Request, Response } from 'express';
 import { ColaboradorService } from '../services/ColaboradorService';
+import { saveCollaboratorPhoto } from '../services/CollaboratorPhotoService';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
-import { audit, text } from '../services/OperationalService';
+import { audit, text, id as validId } from '../services/OperationalService';
 import { withTransaction, lockRow } from '../config/db';
 
 export class ColaboradorController {
@@ -9,7 +10,11 @@ export class ColaboradorController {
     try {
       const { busca, status } = req.query;
       const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 100));
-      const colaboradores = await ColaboradorService.listar(busca as string, status as string, limit, Math.max(0, (Number(req.query.page) || 1)-1)*limit);
+      const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+      const collaboratorId = req.query.colaborador_id ? validId(req.query.colaborador_id) : undefined;
+      const colaboradores = await ColaboradorService.listar(busca as string, status as string, limit, (page-1)*limit, collaboratorId);
+      if (req.query.paginado === 'true') return res.json({ items: colaboradores,
+        total: await ColaboradorService.contar(busca as string, status as string, collaboratorId), page, limit });
       return res.json(colaboradores);
     } catch (err: any) {
       return res.status(400).json({ error: err.message });
@@ -60,6 +65,10 @@ export class ColaboradorController {
       const novo = await withTransaction(async execute => {
         await execute("SELECT id FROM usuarios WHERE nivel_acesso = 'ADMINISTRADOR' ORDER BY id LIMIT 1" + lockRow);
         const result = await ColaboradorService.criar({ ...req.body, foto_url: '' });
+        if (req.body.imagem !== undefined) {
+          const photo = await saveCollaboratorPhoto(result.id, req.body.imagem, req.user!.id);
+          result.foto_url = photo.foto_url;
+        }
         await audit(req.user!.id, 'CRIAR', 'colaborador', result.id, { nome: result.nome, matricula: result.matricula }, execute); return result;
       });
       return res.status(201).json(novo);
@@ -77,8 +86,12 @@ export class ColaboradorController {
       const atualizado = await withTransaction(async execute => {
         await execute("SELECT id FROM usuarios WHERE nivel_acesso = 'ADMINISTRADOR' ORDER BY id LIMIT 1" + lockRow);
         await execute('SELECT id FROM colaboradores WHERE id = ?' + lockRow, [id]);
-        const safe = { ...req.body }; delete safe.foto_url;
+        const safe = { ...req.body }; delete safe.foto_url; delete safe.imagem;
         const result = await ColaboradorService.editar(id, safe);
+        if (req.body.imagem !== undefined) {
+          const photo = await saveCollaboratorPhoto(id, req.body.imagem, req.user!.id);
+          result.foto_url = photo.foto_url;
+        }
         await audit(req.user!.id, 'ATUALIZAR', 'colaborador', id, safe, execute); return result;
       });
       return res.json(atualizado);
