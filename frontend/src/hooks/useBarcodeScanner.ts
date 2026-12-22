@@ -2,8 +2,8 @@ import { RefObject, useLayoutEffect, useRef } from 'react';
 
 // Leitores USB HID enviam teclas. Captura a sequência rápida mesmo sem foco
 // e aceita Enter, Tab ou pausa ao final, sem submeter outros formulários.
-export function useBarcodeScanner({ onRead, inputRef, enabled = true }: {
-  onRead: (code: string) => void; inputRef?: RefObject<HTMLInputElement>; enabled?: boolean;
+export function useBarcodeScanner({ onRead, inputRef, scopeRef, enabled = true }: {
+  onRead: (code: string) => void; inputRef?: RefObject<HTMLInputElement>; scopeRef?: RefObject<HTMLElement>; enabled?: boolean;
 }) {
   const callback = useRef(onRead);
   callback.current = onRead;
@@ -14,7 +14,7 @@ export function useBarcodeScanner({ onRead, inputRef, enabled = true }: {
     const reset = () => { buffer = ''; lastKey = 0; clearTimeout(timer); };
     const allowed = (target: EventTarget | null) => {
       const dialogs = document.querySelectorAll('[role="dialog"]');
-      if (dialogs.length && !dialogs[dialogs.length - 1].contains(inputRef?.current || null)) return false;
+      if (dialogs.length && !dialogs[dialogs.length - 1].contains(scopeRef?.current || inputRef?.current || null)) return false;
       if (!(target instanceof HTMLElement)) return true;
       if (target === inputRef?.current) return true;
       return !target.closest('textarea,select,[contenteditable="true"],input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"])');
@@ -39,5 +39,5 @@ export function useBarcodeScanner({ onRead, inputRef, enabled = true }: {
     window.addEventListener('keydown', keys, true);
     window.addEventListener('blur', reset);
     return () => { reset(); window.removeEventListener('keydown', keys, true); window.removeEventListener('blur', reset); };
-  }, [enabled, inputRef]);
+  }, [enabled, inputRef, scopeRef]);
 }
